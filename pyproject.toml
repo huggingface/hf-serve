@@ -27,8 +27,8 @@ dependencies = [
     "torchcodec>=0.12,<0.17",
     # NOTE: `diffusers` won't complain, but support for `transformers` 5.0.0+
     # is still work in progress as per https://github.com/huggingface/diffusers/pull/12976
-    "diffusers>=0.37.0",
-    "transformers[accelerate,chat_template,kernels,video,vision]>=5.19.0",
+    "diffusers>=0.43.0",
+    "transformers[accelerate,chat_template,kernels,video,vision]>=5.27.0",
     # Keep audio support without transformers[audio], which also pulls in the
     # source-only KenLM package. KenLM is available through our optional extra.
     "torchaudio",
@@ -46,7 +46,7 @@ dependencies = [
     # "sentence-transformers[onnx]>=5.0.0",
     # NOTE: for GPU that'd be the following
     # "sentence-transformers[onnx-gpu]>=5.0.0",
-    "sentence-transformers>=6.1.0",
+    "sentence-transformers>=6.3.0",
     "sentencepiece>=0.2.0",
     "protobuf>=5.29.3",
     "peft>=0.14.0",

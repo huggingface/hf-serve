@@ -299,6 +299,20 @@ curl -L http://localhost:8080/predict \
 > The OpenAI Audio Transcriptions API is still not yet part of `hf-serve` but it's
 > on the roadmap and it will be released soon, stay tuned!
 
+### Run Cohere Transcribe 2
+
+```bash
+uv run hf-serve --model-id CohereLabs/cohere-transcribe-2.0 --task automatic-speech-recognition
+curl http://localhost:8080/predict-file -H 'Content-Type: audio/wav' --data-binary @speech.wav
+```
+
+The same task supports Cohere Transcribe 2 Nano. Send a file through `/predict-file` or
+`/predict-form`, or send base64-encoded audio as `inputs` to `/predict-json`. In JSON
+requests, set `parameters.return_timestamps` to `"word"` for word timestamps. Set
+`parameters.generation_parameters.language` to a language code such as `"en"` or leave it
+unset for automatic detection. Set `parameters.generation_parameters.transcript_mode`
+to `"clean"` for a cleaned transcript or `"verbatim"` to retain fillers and repetitions.
+
 ### Run voice activity detection
 
 The `voice-activity-detection` task supports diarization-capable audio frame

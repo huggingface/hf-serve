@@ -4,7 +4,8 @@ from io import BytesIO
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from fastapi import Form
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+from starlette.datastructures import UploadFile
 
 warnings.filterwarnings("ignore", module="pydub")
 from pydub import AudioSegment
@@ -12,6 +13,7 @@ from pydub import AudioSegment
 from hf_serve.serde.audio import Audio
 from hf_serve.tasks.examples import AUDIO_BASE64
 from hf_serve.tasks.predictor import Predictor
+from hf_serve.tasks.transformers.cohere_asr_v2 import CohereAsrV2
 from hf_serve.tasks.transformers.generation_parameters import validate_generation_parameters
 from hf_serve.types import BoolForm, FileForm, FloatForm, IntForm
 
@@ -88,6 +90,12 @@ class AutomaticSpeechRecognitionFormInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    @field_validator("file", mode="before")
+    @classmethod
+    def read_upload(cls, value: Any) -> Any:
+        # FastAPI passes UploadFile objects through when a file is nested in a form model.
+        return value.file.read() if isinstance(value, UploadFile) else value
+
 
 class Chunk(BaseModel):
     text: str
@@ -111,7 +119,7 @@ class AutomaticSpeechRecognition(Predictor[AutomaticSpeechRecognitionInput, Auto
         super().__init__()
 
         import torch
-        from transformers import pipeline
+        from transformers import PretrainedConfig, pipeline
         from transformers.pipelines.automatic_speech_recognition import AutomaticSpeechRecognitionPipeline
 
         # NOTE: Apparently some (not all) models don't support the `device_map=auto` so we should probably
@@ -120,7 +128,13 @@ class AutomaticSpeechRecognition(Predictor[AutomaticSpeechRecognitionInput, Auto
             # e.g. DistilBertForSequenceClassification won't support it
             device = "cuda" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
 
-        self.pipeline: AutomaticSpeechRecognitionPipeline = pipeline(
+        self.pipeline: Union[AutomaticSpeechRecognitionPipeline, CohereAsrV2]
+        config, _ = PretrainedConfig.get_config_dict(model_id, revision=revision)
+        if config.get("model_type") == "cohere_asr_v2":
+            self.pipeline = CohereAsrV2(model_id, revision, dtype, device)
+            return
+
+        self.pipeline = pipeline(
             task="automatic-speech-recognition",
             model=model_id,
             revision=revision,
@@ -147,6 +161,23 @@ class AutomaticSpeechRecognition(Predictor[AutomaticSpeechRecognitionInput, Auto
             if payload.parameters.generation_parameters is not None:
                 validate_generation_parameters(payload.parameters.generation_parameters.model_dump())
             parameters = payload.parameters.model_dump(exclude_none=True)
+
+        if isinstance(self.pipeline, CohereAsrV2):
+            generation = parameters.get("generation_parameters", {})
+            options = {
+                key: value
+                for key, value in generation.items()
+                if key in AutomaticSpeechRecognitionGenerationParameters.model_fields
+            }
+            return AutomaticSpeechRecognitionOutput(
+                **self.pipeline(
+                    payload.inputs,
+                    return_timestamps=parameters.get("return_timestamps"),
+                    language=generation.get("language"),
+                    transcript_mode=generation.get("transcript_mode", "verbatim"),
+                    **options,
+                )
+            )
 
         # NOTE: Handle different input types: bytes, URL, file path, or base64; no need to handle others given that
         # `Pydantic` already validates that the `inputs` is either `bytes` or `str`
