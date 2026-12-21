@@ -91,7 +91,7 @@ class AutomaticSpeechRecognitionFormInput(BaseModel):
 
 class Chunk(BaseModel):
     text: str
-    timestamp: List[float]
+    timestamp: List[Optional[float]]
 
 
 class AutomaticSpeechRecognitionOutput(BaseModel):
